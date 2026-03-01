@@ -1,0 +1,86 @@
+import { BrowserProvider } from 'ethers';
+
+// Polygon Amoy Testnet Configuration
+const POLYGON_CHAIN_ID = '0x13882'; // 80002 in decimal
+const POLYGON_RPC = import.meta.env.VITE_POLYGON_AMOY_RPC || 'https://polygon-amoy.g.alchemy.com/v2/Db6C4RgfEaaDVcHvPllsg';
+const POLYGON_PARAMS = {
+  chainId: POLYGON_CHAIN_ID,
+  chainName: 'Polygon Amoy Testnet',
+  nativeCurrency: {
+    name: 'MATIC',
+    symbol: 'MATIC',
+    decimals: 18,
+  },
+  rpcUrls: [POLYGON_RPC],
+  blockExplorerUrls: ['https://amoy.polygonscan.com/'],
+};
+
+export const checkMetaMask = (): boolean => {
+  return typeof window !== 'undefined' && typeof window.ethereum !== 'undefined';
+};
+
+export const connectWallet = async (): Promise<string> => {
+  if (!checkMetaMask()) {
+    throw new Error('MetaMask is not installed');
+  }
+
+  try {
+    const provider = new BrowserProvider(window.ethereum);
+    const accounts = await provider.send('eth_requestAccounts', []);
+
+    const network = await provider.getNetwork();
+    if (network.chainId !== BigInt(80002)) {
+      await switchToPolygon();
+    }
+
+    return accounts[0];
+  } catch (error: any) {
+    throw new Error(error.message || 'Failed to connect wallet');
+  }
+};
+
+export const switchToPolygon = async (): Promise<void> => {
+  if (!checkMetaMask()) {
+    throw new Error('MetaMask is not installed');
+  }
+
+  try {
+    await window.ethereum.request({
+      method: 'wallet_switchEthereumChain',
+      params: [{ chainId: POLYGON_CHAIN_ID }],
+    });
+  } catch (switchError: any) {
+    if (switchError.code === 4902) {
+      try {
+        await window.ethereum.request({
+          method: 'wallet_addEthereumChain',
+          params: [POLYGON_PARAMS],
+        });
+      } catch (addError) {
+        throw new Error('Failed to add Polygon network');
+      }
+    } else {
+      throw new Error('Failed to switch to Polygon network');
+    }
+  }
+};
+
+export const getConnectedWallet = async (): Promise<string | null> => {
+  if (!checkMetaMask()) {
+    return null;
+  }
+
+  try {
+    const provider = new BrowserProvider(window.ethereum);
+    const accounts = await provider.send('eth_accounts', []);
+    return accounts.length > 0 ? accounts[0] : null;
+  } catch (error) {
+    return null;
+  }
+};
+
+declare global {
+  interface Window {
+    ethereum?: any;
+  }
+}
